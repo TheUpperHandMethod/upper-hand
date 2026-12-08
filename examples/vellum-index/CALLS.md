@@ -6,6 +6,8 @@ Regenerate it with `uh render`. Editing this file does not change the ledger.
 
 Hash chain: ok (26 events).
 
+Head: `6066a7cc30a9f2951019c93d8ca969430458dced48a0915f68608606c5d2097b` (seq 26).
+
 ## Method start
 
 In effect: 2026-06-01, set at 2026-06-01T09:00:00Z by inkwell (evt-0004).

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from decimal import Decimal
 from pathlib import Path
@@ -14,8 +15,12 @@ from upper_hand.ledger import (
     UserError,
     file_claim,
     grade_call,
+    head_flags,
     init_ledger,
+    line_hash,
     load_state,
+    read_head,
+    read_lines,
     register_call,
     require_ledger,
     set_method_start,
@@ -197,9 +202,31 @@ def cmd_grade(args: argparse.Namespace) -> int:
 
 
 def cmd_audit(args: argparse.Namespace) -> int:
-    text, code = audit_directory(Path.cwd(), stale_days=args.stale_days)
+    published = args.head
+    if published is not None:
+        published = published.strip().lower()
+        if re.fullmatch(r"[0-9a-f]{64}", published) is None:
+            raise UserError("--head must be a sha256 hex digest")
+    text, code = audit_directory(
+        Path.cwd(), stale_days=args.stale_days, published_head=published
+    )
     sys.stdout.write(text)
     return code
+
+
+def cmd_head(args: argparse.Namespace) -> int:
+    path = require_ledger(Path.cwd())
+    lines = read_lines(path)
+    flags = head_flags(path.parent, lines)
+    if flags:
+        raise UserError("ledger.head does not match the ledger; run uh audit")
+    anchor, _problem = read_head(path.parent)
+    if anchor is None or not lines:
+        raise UserError("ledger.head is missing")
+    if anchor.digest != line_hash(lines[-1]):
+        raise UserError("ledger.head does not match the ledger; run uh audit")
+    print(anchor.digest)
+    return 0
 
 
 def cmd_render(args: argparse.Namespace) -> int:
@@ -311,13 +338,15 @@ def build_parser() -> argparse.ArgumentParser:
         "audit",
         help="flag stale claims, overdue calls, incomplete entries, and hash-chain breaks",
         description=(
-            "Check the ledger file. Registration commands refuse incomplete "
-            "entries when they are written. Audit reports incomplete entries "
-            "that were hand-edited or imported, CLAIMED claims older than the "
-            "stale threshold, calls past their resolution date that are still "
-            "ungraded, and breaks in the hash chain. The exit code is non-zero "
-            "when anything is flagged. Audit does not re-read evidence and "
-            "does not fetch URLs."
+            "Check the ledger file and ledger.head. Registration commands refuse "
+            "incomplete entries when they are written. Audit reports incomplete "
+            "entries that were hand-edited or imported, CLAIMED claims older than "
+            "the stale threshold, calls past their resolution date that are still "
+            "ungraded, breaks in the hash chain, and a ledger.head that does not "
+            "match the latest line. --head HASH checks that hash, copied from "
+            "somewhere other than this directory. The exit code is non-zero when "
+            "anything is flagged. Audit does not re-read evidence and does not "
+            "fetch URLs."
         ),
     )
     audit_p.add_argument(
@@ -326,7 +355,18 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_STALE_DAYS,
         help=f"CLAIMED claims older than this many days are flagged (default {DEFAULT_STALE_DAYS})",
     )
+    audit_p.add_argument(
+        "--head",
+        metavar="HASH",
+        help="sha256 of the latest ledger line, copied from somewhere other than this directory",
+    )
     audit_p.set_defaults(func=cmd_audit)
+
+    head_p = sub.add_parser(
+        "head",
+        help="print the sha256 of the latest ledger line from ledger.head",
+    )
+    head_p.set_defaults(func=cmd_head)
 
     render_p = sub.add_parser("render", help="regenerate CALLS.md from ledger.jsonl")
     render_p.set_defaults(func=cmd_render)

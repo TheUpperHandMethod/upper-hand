@@ -247,6 +247,7 @@ def build_transcript(directory: Path) -> tuple[str, str | None]:
         ],
         0,
     )
+    uh("2026-12-08T12:10:00Z", ["head"], 0)
     transcript = "\n".join(blocks).rstrip() + "\n"
     if error is None:
         error = _check(transcript)
@@ -254,12 +255,14 @@ def build_transcript(directory: Path) -> tuple[str, str | None]:
 
 
 def _check(transcript: str) -> str | None:
-    from upper_hand.ledger import chain_problems, ledger_path, load_state
+    from upper_hand.ledger import chain_problems, head_flags, ledger_path, load_state, read_lines
 
     state = load_state(ledger_path())
     problems: list[str] = []
     if chain_problems(state.lines):
         problems.append("hash chain broke")
+    if head_flags(ledger_path().parent, read_lines(ledger_path())):
+        problems.append("head anchor broke")
     claim = state.claims.get("claim-1")
     if claim is None or claim.verification is None or claim.label() != "LANDED":
         problems.append("claim-1 did not land")

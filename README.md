@@ -128,6 +128,11 @@ brier: 0.1675
 by class:
   import: 0.500 (1/2)
   pilot: 0.000 (0/1)
+
+
+# 2026-12-08T12:10:00Z
+$ uh head
+d5b431adcab6182bf7fefe1e13c9ac28869e588f21fca30a20c7513070fb39c1
 ```
 
 ## States
@@ -159,7 +164,7 @@ A self-verified landing is still LANDED, and it stays labeled SELF-VERIFIED.
 
 ## Commands
 
-`uh init` creates `ledger.jsonl` in the current directory, and a rendered `CALLS.md`. It refuses to replace an existing ledger. `--method-start YYYY-MM-DD` also appends the forward-rate cutoff.
+`uh init` creates `ledger.jsonl` and `ledger.head` in the current directory, and a rendered `CALLS.md`. It refuses to replace an existing ledger. `--method-start YYYY-MM-DD` also appends the forward-rate cutoff. `ledger.head` is replaced atomically on every append and stores the seq and sha256 of the latest line.
 
 `uh method-start YYYY-MM-DD` appends a new cutoff. The latest one is in effect. Earlier ones stay in the file and are printed on the scorecard. Nothing is rewritten.
 
@@ -185,7 +190,9 @@ A self-verified landing is still LANDED, and it stays labeled SELF-VERIFIED.
 - the Brier score over graded calls, the mean of `(confidence - outcome)^2`, with outcome 1 for right and 0 for wrong
 - the right/graded rate inside each `--class`
 
-`uh audit` reads the file. Registration commands refuse incomplete entries when they write them. Audit reports incomplete entries that were hand-edited or imported, CLAIMED claims older than 14 days (`--stale-days` changes the threshold; the age must be strictly greater), calls whose resolution date is before the current UTC date and that are still ungraded, and hash-chain breaks. The exit code is non-zero when anything is flagged. Audit does not re-read evidence and does not fetch URLs.
+`uh audit` reads the ledger and `ledger.head`. Registration commands refuse incomplete entries when they write them. Audit reports incomplete entries that were hand-edited or imported, CLAIMED claims older than 14 days (`--stale-days` changes the threshold; the age must be strictly greater), calls whose resolution date is before the current UTC date and that are still ungraded, hash-chain breaks, and a head that does not match the file. A mismatch is any of these: the latest line's hash differs from `ledger.head`, the ledger has fewer lines than the head seq, the ledger has more lines than the head seq, or `ledger.head` is missing while the ledger has lines. `uh audit --head HASH` also compares the latest line with a hash copied from somewhere else. The exit code is non-zero when anything is flagged. Audit does not re-read evidence and does not fetch URLs.
+
+`uh head` prints the sha256 stored in `ledger.head` when that file matches the latest line. Copy that hash somewhere else, then check a later copy of the ledger with `uh audit --head`.
 
 `uh render` regenerates `CALLS.md` from `ledger.jsonl`. Mutating commands refresh that view as well. The markdown file is not the record.
 
@@ -212,7 +219,7 @@ A self-verified landing is still LANDED, and it stays labeled SELF-VERIFIED.
 
 ## Event format
 
-The ledger is one append-only JSONL file, `ledger.jsonl`. Each line is one object. Keys are sorted, the encoding is ASCII, and the line ends with a newline. State is derived by replaying the file. Unknown `type` values are skipped on replay so a later version can add events without breaking this one.
+The ledger is one append-only JSONL file, `ledger.jsonl`. Each line is one object. Keys are sorted, the encoding is ASCII, and the line ends with a newline. State is derived by replaying the file. Unknown `type` values are skipped on replay so a later version can add events without breaking this one. `ledger.head` sits beside the ledger. Its single line is `<seq> <sha256 of the latest ledger line>`.
 
 ```
 {"v":1,"seq":N,"id":"evt-NNNN","type":"...","ts":"YYYY-MM-DDTHH:MM:SSZ","actor":"...","subject":"...","data":{},"prev":"<sha256 of the previous line>"}
@@ -255,7 +262,7 @@ Verifier separation (`--by`) is a convention, not authentication, since anyone c
 
 The URL check is the only network-touching operation. File and ledger checks stay on the machine that runs the command. Audit does not fetch URLs.
 
-The hash chain detects edits but does not prevent rewriting the whole file. An edit to a line that is followed by another line shows up, because the next line's `prev` no longer matches. Replacing the file and recomputing every `prev` is not detected. An edit that touches only the last line is not detected either.
+Anyone who can rewrite both the ledger and the sidecar can still forge a consistent pair. The real protection is publishing the head hash somewhere else (a commit, a post) and checking it with --head.
 
 Timestamps on ordinary commands come from the system clock. `uh demo` uses a fixed clock so its transcript does not change between runs. That clock is not a command-line switch.
 
@@ -263,7 +270,7 @@ A case study that runs this ledger on a real agent's work is planned. It is not 
 
 ## Outside this version
 
-A web interface, a hosted service, and a dataset runner are outside this version. The commands are `init`, `method-start`, `call`, `claim`, `verify`, `grade`, `audit`, `render`, and `demo`.
+A web interface, a hosted service, and a dataset runner are outside this version. The commands are `init`, `method-start`, `call`, `claim`, `verify`, `grade`, `audit`, `head`, `render`, and `demo`.
 
 ## Tests
 

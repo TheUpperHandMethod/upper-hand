@@ -4,7 +4,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from upper_hand.ledger import CALLS_NAME, State, chain_problems, format_ts, tool_version
+from upper_hand.ledger import (
+    CALLS_NAME,
+    State,
+    chain_problems,
+    format_ts,
+    head_summary,
+    tool_version,
+)
 from upper_hand.score import render_scorecard
 
 
@@ -51,6 +58,8 @@ def render_text(state: State) -> str:
         "Regenerate it with `uh render`. Editing this file does not change the ledger.",
         "",
         chain,
+        "",
+        head_summary(state.path.parent, state.lines),
         "",
         "## Method start",
         "",

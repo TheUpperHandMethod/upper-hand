@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -19,6 +20,7 @@ from typing import Iterator
 
 LEDGER_NAME = "ledger.jsonl"
 CALLS_NAME = "CALLS.md"
+HEAD_NAME = "ledger.head"
 
 KNOWN_TYPES = frozenset(
     {
@@ -32,6 +34,7 @@ KNOWN_TYPES = frozenset(
 )
 
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _clock_override: datetime | None = None
 
 
@@ -217,6 +220,97 @@ def chain_problems(lines: list[str]) -> list[str]:
     return problems
 
 
+@dataclass(frozen=True)
+class HeadAnchor:
+    seq: int
+    digest: str
+
+
+def head_path(directory: Path) -> Path:
+    return directory / HEAD_NAME
+
+
+def read_head(directory: Path) -> tuple[HeadAnchor | None, str | None]:
+    """Return ``(anchor, problem)``.
+
+    ``problem`` is ``"missing"`` or ``"unreadable"`` when there is no usable
+    anchor. A missing sidecar on an empty directory is not itself a flag;
+    callers decide that from the ledger.
+    """
+
+    path = head_path(directory)
+    if not path.exists():
+        return None, "missing"
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return None, "unreadable"
+    parts = text.strip().split()
+    if len(parts) != 2 or not parts[0].isdigit() or _SHA256.fullmatch(parts[1]) is None:
+        return None, "unreadable"
+    seq = int(parts[0])
+    if seq < 1:
+        return None, "unreadable"
+    return HeadAnchor(seq=seq, digest=parts[1]), None
+
+
+def write_head(directory: Path, seq: int, digest: str) -> None:
+    directory.mkdir(parents=True, exist_ok=True)
+    target = head_path(directory)
+    temporary = directory / f".{HEAD_NAME}.{os.getpid()}.tmp"
+    payload = f"{seq} {digest}\n"
+    try:
+        with temporary.open("w", encoding="utf-8", newline="\n") as handle:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, target)
+    finally:
+        if temporary.exists():
+            temporary.unlink()
+
+
+def head_flags(directory: Path, lines: list[str]) -> list[str]:
+    anchor, problem = read_head(directory)
+    if problem == "missing":
+        if lines:
+            return ["ledger.head is missing"]
+        return []
+    if problem == "unreadable" or anchor is None:
+        return ["ledger.head is unreadable"]
+    counted = "line" if len(lines) == 1 else "lines"
+    if len(lines) < anchor.seq:
+        return [
+            f"ledger has {len(lines)} {counted} but ledger.head seq is {anchor.seq} (truncated)"
+        ]
+    if len(lines) > anchor.seq:
+        return [
+            f"ledger has {len(lines)} {counted} but ledger.head seq is {anchor.seq} (unanchored append)"
+        ]
+    digest = line_hash(lines[-1]) if lines else ""
+    if digest != anchor.digest:
+        return ["last line hash does not match ledger.head"]
+    return []
+
+
+def published_head_status(lines: list[str], published: str) -> tuple[str | None, str | None]:
+    actual = line_hash(lines[-1]) if lines else None
+    if actual == published:
+        return None, "--head matches"
+    return "last line hash does not match --head", None
+
+
+def head_summary(directory: Path, lines: list[str]) -> str:
+    if head_flags(directory, lines) or not lines:
+        if not lines and not head_flags(directory, lines):
+            return "Head: not set."
+        return "Head: ledger.head does not match this ledger. Run `uh audit`."
+    anchor, _problem = read_head(directory)
+    if anchor is None:
+        return "Head: ledger.head does not match this ledger. Run `uh audit`."
+    return f"Head: `{anchor.digest}` (seq {anchor.seq})."
+
+
 def append_event(
     path: Path,
     *,
@@ -234,6 +328,12 @@ def append_event(
             raise UserError(
                 "ledger hash chain is broken; run uh audit before appending\n"
                 + detail
+            )
+        anchor_flags = head_flags(path.parent, lines)
+        if anchor_flags:
+            raise UserError(
+                "ledger.head does not match the ledger; run uh audit before appending\n"
+                + "\n".join(anchor_flags)
             )
         try:
             last = json.loads(lines[-1])
@@ -263,6 +363,9 @@ def append_event(
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8", newline="\n") as handle:
         handle.write(line + "\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+    write_head(path.parent, seq, line_hash(line))
     return event
 
 
