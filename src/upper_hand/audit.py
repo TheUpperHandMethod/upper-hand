@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import json
 from datetime import timedelta, timezone
 from pathlib import Path
 
 from upper_hand.ledger import (
+    KNOWN_TYPES,
     State,
     chain_problems,
     format_ts,
@@ -54,14 +56,41 @@ def collect_flags(state: State, *, now, stale_days: int) -> dict[str, list[str]]
     }
 
 
+def unknown_warnings(lines: list[str]) -> list[str]:
+    warnings: list[str] = []
+    for index, line in enumerate(lines, start=1):
+        if line == "":
+            continue
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(event, dict):
+            continue
+        type_name = event.get("type")
+        if isinstance(type_name, str) and type_name and type_name not in KNOWN_TYPES:
+            warnings.append(f"line {index}: unknown event type {type_name}")
+    return warnings
+
+
 def render_audit(
     flags: dict[str, list[str]],
     stale_days: int,
     *,
     head_notes: list[str] | None = None,
+    warnings: list[str] | None = None,
 ) -> str:
     count = sum(len(group) for group in flags.values())
-    lines = ["audit: no flags" if count == 0 else f"audit: {count} flag(s)"]
+    noted = list(warnings or [])
+    if count == 0 and not noted:
+        summary = "audit: no flags"
+    elif count == 0:
+        summary = f"audit: no flags, {len(noted)} warning(s)"
+    elif noted:
+        summary = f"audit: {count} flag(s), {len(noted)} warning(s)"
+    else:
+        summary = f"audit: {count} flag(s)"
+    lines = [summary]
     lines.append("hash chain:")
     lines.extend(f"  {item}" for item in flags["chain"])
     if not flags["chain"]:
@@ -88,6 +117,11 @@ def render_audit(
     if flags["conflicts"]:
         lines.append("conflicts:")
         lines.extend(f"  {item}" for item in flags["conflicts"])
+    lines.append("warnings:")
+    if noted:
+        lines.extend(f"  {item}" for item in noted)
+    else:
+        lines.append("  none")
     return "\n".join(lines) + "\n"
 
 
@@ -96,6 +130,7 @@ def audit_directory(
     *,
     stale_days: int = DEFAULT_STALE_DAYS,
     published_head: str | None = None,
+    strict: bool = False,
 ) -> tuple[str, int]:
     path = require_ledger(directory)
     state = load_state(path)
@@ -108,6 +143,10 @@ def audit_directory(
             flags["head"].append(flag)
         if note:
             notes.append(note)
-    text = render_audit(flags, stale_days, head_notes=notes)
+    warnings = unknown_warnings(state.lines)
+    text = render_audit(flags, stale_days, head_notes=notes, warnings=warnings)
     count = sum(len(group) for group in flags.values())
-    return text, (1 if count else 0)
+    code = 1 if count else 0
+    if strict and warnings:
+        code = 1
+    return text, code

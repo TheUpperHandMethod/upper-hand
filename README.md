@@ -192,7 +192,7 @@ A self-verified landing is still LANDED, and it stays labeled SELF-VERIFIED.
 
 `uh scorecard` prints that same scorecard without grading a call. `uh scorecard --json` prints one JSON object and does not read stdin. The `scorecard` field is the same text.
 
-`uh audit` reads the ledger and `ledger.head`. Registration commands refuse incomplete entries when they write them. Audit reports incomplete entries that were hand-edited or imported, CLAIMED claims older than 14 days (`--stale-days` changes the threshold; the age must be strictly greater), calls whose resolution date is before the current UTC date and that are still ungraded, hash-chain breaks, and a head that does not match the file. A mismatch is any of these: the latest line's hash differs from `ledger.head`, the ledger has fewer lines than the head seq, the ledger has more lines than the head seq, or `ledger.head` is missing while the ledger has lines. `uh audit --head HASH` also compares the latest line with a hash copied from somewhere else. The exit code is non-zero when anything is flagged. Audit does not re-read evidence and does not fetch URLs.
+`uh audit` reads the ledger and `ledger.head`. Registration commands refuse incomplete entries when they write them. Audit reports incomplete entries that were hand-edited or imported, CLAIMED claims older than 14 days (`--stale-days` changes the threshold; the age must be strictly greater), calls whose resolution date is before the current UTC date and that are still ungraded, hash-chain breaks, and a head that does not match the file. A mismatch is any of these: the latest line's hash differs from `ledger.head`, the ledger has fewer lines than the head seq, the ledger has more lines than the head seq, or `ledger.head` is missing while the ledger has lines. `uh audit --head HASH` also compares the latest line with a hash copied from somewhere else. Unknown event types stay out of the derived state and are reported as warnings, with the line number and the type. Warnings alone leave the exit code at 0. `uh audit --strict` makes those warnings exit non-zero. Other flags still exit non-zero either way. Audit does not re-read evidence and does not fetch URLs.
 
 `uh head` prints the sha256 stored in `ledger.head` when that file matches the latest line. Copy that hash somewhere else, then check a later copy of the ledger with `uh audit --head`.
 
@@ -221,7 +221,7 @@ A self-verified landing is still LANDED, and it stays labeled SELF-VERIFIED.
 
 ## Event format
 
-The ledger is one append-only JSONL file, `ledger.jsonl`. Each line is one object. Keys are sorted, the encoding is ASCII, and the line ends with a newline. State is derived by replaying the file. Unknown `type` values are skipped on replay so a later version can add events without breaking this one. `ledger.head` sits beside the ledger. Its single line is `<seq> <sha256 of the latest ledger line>`.
+The ledger is one append-only JSONL file, `ledger.jsonl`. Each line is one object. Keys are sorted, the encoding is ASCII, and the line ends with a newline. State is derived by replaying the file. Unknown `type` values are skipped on replay so a later version can add events without breaking this one, and `uh audit` warns once for each of them. `ledger.head` sits beside the ledger. Its single line is `<seq> <sha256 of the latest ledger line>`.
 
 ```
 {"v":1,"seq":N,"id":"evt-NNNN","type":"...","ts":"YYYY-MM-DDTHH:MM:SSZ","actor":"...","subject":"...","data":{},"prev":"<sha256 of the previous line>"}

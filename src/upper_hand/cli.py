@@ -218,7 +218,10 @@ def cmd_audit(args: argparse.Namespace) -> int:
         if re.fullmatch(r"[0-9a-f]{64}", published) is None:
             raise UserError("--head must be a sha256 hex digest")
     text, code = audit_directory(
-        Path.cwd(), stale_days=args.stale_days, published_head=published
+        Path.cwd(),
+        stale_days=args.stale_days,
+        published_head=published,
+        strict=args.strict,
     )
     sys.stdout.write(text)
     return code
@@ -368,10 +371,11 @@ def build_parser() -> argparse.ArgumentParser:
             "entries that were hand-edited or imported, CLAIMED claims older than "
             "the stale threshold, calls past their resolution date that are still "
             "ungraded, breaks in the hash chain, and a ledger.head that does not "
-            "match the latest line. --head HASH checks that hash, copied from "
-            "somewhere other than this directory. The exit code is non-zero when "
-            "anything is flagged. Audit does not re-read evidence and does not "
-            "fetch URLs."
+            "match the latest line. Unknown event types are skipped when state "
+            "is derived and listed as warnings. Warnings exit non-zero only with "
+            "--strict. --head HASH checks that hash, copied from somewhere other "
+            "than this directory. The exit code is non-zero when anything is "
+            "flagged. Audit does not re-read evidence and does not fetch URLs."
         ),
     )
     audit_p.add_argument(
@@ -384,6 +388,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--head",
         metavar="HASH",
         help="sha256 of the latest ledger line, copied from somewhere other than this directory",
+    )
+    audit_p.add_argument(
+        "--strict",
+        action="store_true",
+        help="exit non-zero when an unknown event type is warned",
     )
     audit_p.set_defaults(func=cmd_audit)
 

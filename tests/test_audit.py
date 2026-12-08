@@ -152,6 +152,32 @@ def test_unknown_event_types_are_skipped(workspace):
     assert any(event and event["type"] == "note.added" for event in state.events)
 
 
+def test_unknown_event_type_warns_unless_strict(workspace):
+    with frozen_clock(datetime(2026, 12, 8, tzinfo=timezone.utc)):
+        invoke(["init"])
+        append_event(
+            ledger_path(),
+            type="note.added",
+            actor="inkwell",
+            subject="note-1",
+            data={"text": "a forward-compatible note"},
+        )
+        code, out, err = invoke(["audit"])
+    assert err == ""
+    assert code == 0
+    assert "audit: no flags, 1 warning(s)" in out
+    assert "warnings:\n  line 2: unknown event type note.added" in out
+    from upper_hand.ledger import load_state
+
+    state = load_state(ledger_path())
+    assert state.calls == {}
+    assert any(event and event.get("type") == "note.added" for event in state.events)
+    code, out, err = invoke(["audit", "--strict"])
+    assert err == ""
+    assert code == 1
+    assert "warnings:\n  line 2: unknown event type note.added" in out
+
+
 def test_clean_future_ledger_exits_zero(workspace):
     moment = datetime(2026, 12, 8, tzinfo=timezone.utc)
     with frozen_clock(moment):
