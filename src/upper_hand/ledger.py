@@ -293,11 +293,53 @@ def head_flags(directory: Path, lines: list[str]) -> list[str]:
     return []
 
 
-def published_head_status(lines: list[str], published: str) -> tuple[str | None, str | None]:
-    actual = line_hash(lines[-1]) if lines else None
-    if actual == published:
-        return None, "--head matches"
-    return "last line hash does not match --head", None
+@dataclass(frozen=True)
+class PublishedHead:
+    seq: int | None
+    digest: str
+
+
+def parse_published_head(raw: str) -> PublishedHead:
+    text = raw.strip().lower()
+    if _SHA256.fullmatch(text):
+        return PublishedHead(seq=None, digest=text)
+    if ":" in text:
+        seq_text, digest = text.split(":", 1)
+        if seq_text.isdigit() and int(seq_text) >= 1 and _SHA256.fullmatch(digest):
+            return PublishedHead(seq=int(seq_text), digest=digest)
+    raise UserError("--head must be seq:sha256 or a sha256 hex digest")
+
+
+def published_head_status(
+    lines: list[str], published: PublishedHead
+) -> tuple[str | None, str | None, bool]:
+    """Return ``(flag, note, bare)``.
+
+    A ``seq:sha256`` value checks that line. A bare sha256 still checks only
+    the latest line. ``bare`` is true for that older form.
+    """
+
+    if published.seq is None:
+        actual = line_hash(lines[-1]) if lines else None
+        if actual == published.digest:
+            return None, "--head matches", True
+        return "last line hash does not match --head", None, True
+    if len(lines) < published.seq:
+        return (
+            f"rolled back or truncated before published head seq {published.seq}",
+            None,
+            False,
+        )
+    actual = line_hash(lines[published.seq - 1])
+    if actual != published.digest:
+        return f"published head hash does not match seq {published.seq}", None, False
+    extra = len(lines) - published.seq
+    if extra <= 0:
+        note = f"--head matches at seq {published.seq}"
+    else:
+        unit = "line" if extra == 1 else "lines"
+        note = f"--head matches at seq {published.seq} ({extra} {unit} appended since)"
+    return None, note, False
 
 
 def head_summary(directory: Path, lines: list[str]) -> str:
@@ -308,7 +350,7 @@ def head_summary(directory: Path, lines: list[str]) -> str:
     anchor, _problem = read_head(directory)
     if anchor is None:
         return "Head: ledger.head does not match this ledger. Run `uh audit`."
-    return f"Head: `{anchor.digest}` (seq {anchor.seq})."
+    return f"Head: `{anchor.seq}:{anchor.digest}`."
 
 
 def append_event(

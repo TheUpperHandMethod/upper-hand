@@ -96,21 +96,90 @@ def test_audit_flags_a_missing_anchor(workspace):
     assert "head:\n  ledger.head is missing" in out
 
 
-def test_head_command_and_external_hash(workspace):
+def _extend(date: str) -> None:
+    code, _out, err = invoke(["method-start", date, "--actor", "inkwell"])
+    assert code == 0, err
+
+
+def test_head_prints_seq_and_hash(workspace):
     _future_ledger()
+    lines = read_lines(Path("ledger.jsonl"))
     code, out, err = invoke(["head"])
     assert code == 0, err
-    digest = out.strip()
-    assert digest == line_hash(read_lines(Path("ledger.jsonl"))[-1])
+    assert out.strip() == f"{len(lines)}:{line_hash(lines[-1])}"
+    code, out, err = invoke(["audit", "--head", out.strip()])
+    assert code == 0, err
+    assert "audit: no flags\n" in out
+    assert "head:\n  ok\n  --head matches at seq 2\n" in out
+    assert "warnings:\n  none" in out
+
+
+def test_published_head_allows_growth_and_catches_rollback(workspace):
+    _future_ledger()
+    _extend("2026-07-01")
+    code, published, err = invoke(["head"])
+    assert code == 0, err
+    published = published.strip()
+    assert published.startswith("3:")
+    _extend("2026-08-01")
+    _extend("2026-09-01")
+    code, out, err = invoke(["audit", "--head", published])
+    assert code == 0, err
+    assert "audit: no flags\n" in out
+    assert "--head matches at seq 3 (2 lines appended since)" in out
+    five_code, five, five_err = invoke(["head"])
+    assert five_code == 0, five_err
+    lines = read_lines(Path("ledger.jsonl"))
+    Path("ledger.jsonl").write_text("\n".join(lines[:3]) + "\n", encoding="utf-8")
+    Path("ledger.head").write_text(f"3 {line_hash(lines[2])}\n", encoding="utf-8")
+    code, out, err = invoke(["audit", "--head", five.strip()])
+    assert code == 1
+    assert err == ""
+    assert "rolled back or truncated before published head seq 5" in out
+    code, out, err = invoke(["audit", "--head", published])
+    assert code == 0, err
+    assert "--head matches at seq 3\n" in out
+
+
+def test_published_head_mismatch_at_seq(workspace):
+    _future_ledger()
+    _extend("2026-07-01")
+    code, out, err = invoke(["audit", "--head", "2:" + ("0" * 64)])
+    assert code == 1
+    assert err == ""
+    assert "head:\n  published head hash does not match seq 2" in out
+    assert "rolled back" not in out
+
+
+def test_audit_checks_each_published_head(workspace):
+    _future_ledger()
+    _extend("2026-07-01")
+    lines = read_lines(Path("ledger.jsonl"))
+    early = f"1:{line_hash(lines[0])}"
+    latest = f"3:{line_hash(lines[2])}"
+    code, out, err = invoke(["audit", "--head", early, "--head", latest])
+    assert code == 0, err
+    assert "--head matches at seq 1 (2 lines appended since)" in out
+    assert "--head matches at seq 3\n" in out
+    code, out, err = invoke(["audit", "--head", early, "--head", "2:" + ("ab" * 32)])
+    assert code == 1
+    assert "--head matches at seq 1 (2 lines appended since)" in out
+    assert "published head hash does not match seq 2" in out
+
+
+def test_bare_head_hash_warns(workspace):
+    _future_ledger()
+    digest = line_hash(read_lines(Path("ledger.jsonl"))[-1])
     code, out, err = invoke(["audit", "--head", digest])
     assert code == 0, err
-    assert "audit: no flags" in out
-    assert "head:\n  ok\n  --head matches" in out
+    assert "audit: no flags, 1 warning(s)" in out
+    assert "head:\n  ok\n  --head matches\n" in out
+    assert "warnings:\n  bare --head has no seq; use seq:hash from uh head" in out
     code, out, err = invoke(["audit", "--head", "0" * 64])
     assert code == 1
     assert err == ""
-    assert "audit: 1 flag(s)" in out
-    assert "head:\n  last line hash does not match --head" in out
+    assert "last line hash does not match --head" in out
+    assert "bare --head has no seq; use seq:hash from uh head" in out
     code, _out, err = invoke(["audit", "--head", "not-a-hash"])
     assert code == 1
-    assert "--head must be a sha256 hex digest" in err
+    assert "--head must be seq:sha256 or a sha256 hex digest" in err

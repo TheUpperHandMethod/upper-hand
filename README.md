@@ -132,7 +132,7 @@ by class:
 
 # 2026-12-08T12:10:00Z
 $ uh head
-d5b431adcab6182bf7fefe1e13c9ac28869e588f21fca30a20c7513070fb39c1
+11:5c8fcdad8ec058f27fecec4a8507ebe76fcc05405c0dc32fa1b516175db389ab
 ```
 
 ## States
@@ -192,9 +192,9 @@ A self-verified landing is still LANDED, and it stays labeled SELF-VERIFIED.
 
 `uh scorecard` prints that same scorecard without grading a call. `uh scorecard --json` prints one JSON object and does not read stdin. The `scorecard` field is the same text.
 
-`uh audit` reads the ledger and `ledger.head`. Registration commands refuse incomplete entries when they write them. Audit reports incomplete entries that were hand-edited or imported, CLAIMED claims older than 14 days (`--stale-days` changes the threshold; the age must be strictly greater), calls whose resolution date is before the current UTC date and that are still ungraded, hash-chain breaks, and a head that does not match the file. A mismatch is any of these: the latest line's hash differs from `ledger.head`, the ledger has fewer lines than the head seq, the ledger has more lines than the head seq, or `ledger.head` is missing while the ledger has lines. `uh audit --head HASH` also compares the latest line with a hash copied from somewhere else. Unknown event types stay out of the derived state and are reported as warnings, with the line number and the type. Warnings alone leave the exit code at 0. `uh audit --strict` makes those warnings exit non-zero. Other flags still exit non-zero either way. Audit does not re-read evidence and does not fetch URLs.
+`uh audit` reads the ledger and `ledger.head`. Registration commands refuse incomplete entries when they write them. Audit reports incomplete entries that were hand-edited or imported, CLAIMED claims older than 14 days (`--stale-days` changes the threshold; the age must be strictly greater), calls whose resolution date is before the current UTC date and that are still ungraded, hash-chain breaks, and a head that does not match the file. A mismatch is any of these: the latest line's hash differs from `ledger.head`, the ledger has fewer lines than the head seq, the ledger has more lines than the head seq, or `ledger.head` is missing while the ledger has lines. `uh audit --head SEQ:HASH` checks that line, and the flag may be repeated. Lines appended after that seq still pass. A ledger shorter than the seq is flagged as rolled back or truncated. A bare 64-character sha256, without a seq, still checks only the latest line and prints a warning to use the seq:hash form. Unknown event types stay out of the derived state and are reported as warnings, with the line number and the type. Warnings alone leave the exit code at 0. `uh audit --strict` makes those warnings exit non-zero. Other flags still exit non-zero either way. Audit does not re-read evidence and does not fetch URLs.
 
-`uh head` prints the sha256 stored in `ledger.head` when that file matches the latest line. Copy that hash somewhere else, then check a later copy of the ledger with `uh audit --head`.
+`uh head` prints `seq:sha256` from `ledger.head` when that file matches the latest line. Publish that value again after appends. A later `uh audit --head` catches a rollback past the latest published seq. Anything appended after your last publication is only as safe as the local files.
 
 `uh render` regenerates `CALLS.md` from `ledger.jsonl`. Mutating commands refresh that view as well. The markdown file is not the record.
 
@@ -221,7 +221,7 @@ A self-verified landing is still LANDED, and it stays labeled SELF-VERIFIED.
 
 ## Event format
 
-The ledger is one append-only JSONL file, `ledger.jsonl`. Each line is one object. Keys are sorted, the encoding is ASCII, and the line ends with a newline. State is derived by replaying the file. Unknown `type` values are skipped on replay so a later version can add events without breaking this one, and `uh audit` warns once for each of them. `ledger.head` sits beside the ledger. Its single line is `<seq> <sha256 of the latest ledger line>`.
+The ledger is one append-only JSONL file, `ledger.jsonl`. Each line is one object. Keys are sorted, the encoding is ASCII, and the line ends with a newline. State is derived by replaying the file. Unknown `type` values are skipped on replay so a later version can add events without breaking this one, and `uh audit` warns once for each of them. `ledger.head` sits beside the ledger. Its single line is `<seq> <sha256 of the latest ledger line>`. `uh head` prints that pair as `seq:sha256`.
 
 ```
 {"v":1,"seq":N,"id":"evt-NNNN","type":"...","ts":"YYYY-MM-DDTHH:MM:SSZ","actor":"...","subject":"...","data":{},"prev":"<sha256 of the previous line>"}
@@ -264,7 +264,7 @@ Verifier separation (`--by`) is a convention, not authentication, since anyone c
 
 The URL check is the only network-touching operation. File and ledger checks stay on the machine that runs the command. Audit does not fetch URLs.
 
-Anyone who can rewrite both the ledger and the sidecar can still forge a consistent pair. The real protection is publishing the head hash somewhere else (a commit, a post) and checking it with --head.
+Anyone who can rewrite both the ledger and the sidecar can still forge a consistent pair. The real protection is publishing `seq:sha256` from `uh head` somewhere else (a commit, a post) and checking it with `uh audit --head`. Publish again after appends. A rollback past the latest published head is caught, but anything appended after your last publication is only as safe as the local files.
 
 Timestamps on ordinary commands come from the system clock. `uh demo` uses a fixed clock so its transcript does not change between runs. That clock is not a command-line switch.
 

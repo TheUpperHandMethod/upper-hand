@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 import sys
 from decimal import Decimal
 from pathlib import Path
@@ -19,6 +18,7 @@ from upper_hand.ledger import (
     init_ledger,
     line_hash,
     load_state,
+    parse_published_head,
     read_head,
     read_lines,
     register_call,
@@ -212,15 +212,11 @@ def cmd_scorecard(args: argparse.Namespace) -> int:
 
 
 def cmd_audit(args: argparse.Namespace) -> int:
-    published = args.head
-    if published is not None:
-        published = published.strip().lower()
-        if re.fullmatch(r"[0-9a-f]{64}", published) is None:
-            raise UserError("--head must be a sha256 hex digest")
+    published = [parse_published_head(item) for item in (args.heads or [])]
     text, code = audit_directory(
         Path.cwd(),
         stale_days=args.stale_days,
-        published_head=published,
+        published_heads=published,
         strict=args.strict,
     )
     sys.stdout.write(text)
@@ -238,7 +234,7 @@ def cmd_head(args: argparse.Namespace) -> int:
         raise UserError("ledger.head is missing")
     if anchor.digest != line_hash(lines[-1]):
         raise UserError("ledger.head does not match the ledger; run uh audit")
-    print(anchor.digest)
+    print(f"{anchor.seq}:{anchor.digest}")
     return 0
 
 
@@ -373,9 +369,10 @@ def build_parser() -> argparse.ArgumentParser:
             "ungraded, breaks in the hash chain, and a ledger.head that does not "
             "match the latest line. Unknown event types are skipped when state "
             "is derived and listed as warnings. Warnings exit non-zero only with "
-            "--strict. --head HASH checks that hash, copied from somewhere other "
-            "than this directory. The exit code is non-zero when anything is "
-            "flagged. Audit does not re-read evidence and does not fetch URLs."
+            "--strict. --head SEQ:HASH checks that line, and may be repeated. "
+            "A bare sha256 still checks only the latest line and warns. "
+            "The exit code is non-zero when anything is flagged. Audit does "
+            "not re-read evidence and does not fetch URLs."
         ),
     )
     audit_p.add_argument(
@@ -386,8 +383,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     audit_p.add_argument(
         "--head",
-        metavar="HASH",
-        help="sha256 of the latest ledger line, copied from somewhere other than this directory",
+        action="append",
+        dest="heads",
+        default=None,
+        metavar="SEQ:HASH",
+        help=(
+            "published head from uh head, as seq:sha256; repeat for more than one. "
+            "A bare sha256 checks only the latest line and warns"
+        ),
     )
     audit_p.add_argument(
         "--strict",
@@ -398,7 +401,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     head_p = sub.add_parser(
         "head",
-        help="print the sha256 of the latest ledger line from ledger.head",
+        help="print seq:sha256 of the latest ledger line from ledger.head",
     )
     head_p.set_defaults(func=cmd_head)
 

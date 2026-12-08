@@ -11,6 +11,7 @@ from upper_hand.ledger import (
     State,
     chain_problems,
     format_ts,
+    PublishedHead,
     head_flags,
     load_state,
     published_head_status,
@@ -129,7 +130,7 @@ def audit_directory(
     directory: Path,
     *,
     stale_days: int = DEFAULT_STALE_DAYS,
-    published_head: str | None = None,
+    published_heads: list[PublishedHead] | None = None,
     strict: bool = False,
 ) -> tuple[str, int]:
     path = require_ledger(directory)
@@ -137,13 +138,17 @@ def audit_directory(
     flags = collect_flags(state, now=utcnow(), stale_days=stale_days)
     flags["head"] = head_flags(path.parent, state.lines)
     notes: list[str] = []
-    if published_head is not None:
-        flag, note = published_head_status(state.lines, published_head)
+    bare = False
+    for published in published_heads or []:
+        flag, note, is_bare = published_head_status(state.lines, published)
         if flag:
             flags["head"].append(flag)
         if note:
             notes.append(note)
+        bare = bare or is_bare
     warnings = unknown_warnings(state.lines)
+    if bare:
+        warnings.append("bare --head has no seq; use seq:hash from uh head")
     text = render_audit(flags, stale_days, head_notes=notes, warnings=warnings)
     count = sum(len(group) for group in flags.values())
     code = 1 if count else 0

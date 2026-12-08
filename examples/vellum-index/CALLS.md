@@ -1,12 +1,12 @@
 # Calls
 
-Rendered from `ledger.jsonl` by upper-hand 0.1.0. This file is a view. The ledger is the record.
+Rendered from `ledger.jsonl` by upper-hand 0.1.1. This file is a view. The ledger is the record.
 
 Regenerate it with `uh render`. Editing this file does not change the ledger.
 
 Hash chain: ok (26 events).
 
-Head: `6066a7cc30a9f2951019c93d8ca969430458dced48a0915f68608606c5d2097b` (seq 26).
+Head: `26:6066a7cc30a9f2951019c93d8ca969430458dced48a0915f68608606c5d2097b`.
 
 ## Method start
 
