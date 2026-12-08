@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "upper-hand"
+version = "0.1.0"
+description = "Ledger for AI agent work: records agent forecasts and completion claims as they are made, grades forecasts at resolution, and marks a claim landed only after a separate verify step re-reads its evidence pointer and matches the content expected when the claim was filed."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "The Upper Hand Method contributors" }]
+keywords = ["agents", "ledger", "forecasts", "verification"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Utilities",
+]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+
+[project.scripts]
+uh = "upper_hand.cli:main"
+
+[project.urls]
+Homepage = "https://origin.cursor.com/git/yosmar-mora/tmp-7a43081a48407867"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

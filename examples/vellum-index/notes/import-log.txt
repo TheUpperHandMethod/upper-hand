@@ -1,0 +1,6 @@
+Vellum Index import
+batch: december
+operator: inkwell
+summary: conflicts: 0
+rows: 1280
+status: closed
