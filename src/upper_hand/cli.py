@@ -201,6 +201,16 @@ def cmd_grade(args: argparse.Namespace) -> int:
     )
 
 
+def cmd_scorecard(args: argparse.Namespace) -> int:
+    state = load_state(require_ledger(Path.cwd()))
+    card = render_scorecard(state)
+    if args.json:
+        print(json.dumps({"ok": True, "scorecard": card}))
+        return 0
+    sys.stdout.write(card)
+    return 0
+
+
 def cmd_audit(args: argparse.Namespace) -> int:
     published = args.head
     if published is not None:
@@ -333,6 +343,21 @@ def build_parser() -> argparse.ArgumentParser:
     grade_p.add_argument("--actor", default=None)
     _add_json(grade_p)
     grade_p.set_defaults(func=cmd_grade)
+
+    score_p = sub.add_parser(
+        "scorecard",
+        help="print the scorecard of graded calls",
+        description=(
+            "Print the same scorecard uh grade prints after a verdict: "
+            "all-time rate, forward rate, Brier score, and rates split by class."
+        ),
+    )
+    score_p.add_argument(
+        "--json",
+        action="store_true",
+        help="print one JSON object with the scorecard text",
+    )
+    score_p.set_defaults(func=cmd_scorecard)
 
     audit_p = sub.add_parser(
         "audit",

@@ -122,6 +122,60 @@ def test_method_start_change_appends_and_is_shown(workspace):
     assert "previous: 2026-06-01" in rendered
 
 
+def test_scorecard_text_and_json(workspace):
+    invoke(["init"])
+    _register(
+        "A pre-cutoff forecast.",
+        "0.25",
+        "2026-05-10",
+        "old",
+        datetime(2026, 5, 1, tzinfo=timezone.utc),
+    )
+    with frozen_clock(datetime(2026, 6, 1, tzinfo=timezone.utc)):
+        invoke(["method-start", "2026-06-01"])
+    _register(
+        "A post-cutoff forecast.",
+        "0.50",
+        "2026-07-10",
+        "new",
+        datetime(2026, 7, 1, tzinfo=timezone.utc),
+    )
+    with frozen_clock(datetime(2026, 8, 1, tzinfo=timezone.utc)):
+        invoke(
+            [
+                "grade",
+                "call-1",
+                "--verdict",
+                "wrong",
+                "--evidence",
+                "It did not happen.",
+            ]
+        )
+        invoke(
+            [
+                "grade",
+                "call-2",
+                "--verdict",
+                "right",
+                "--evidence",
+                "It happened.",
+            ]
+        )
+        code, out, err = invoke(["scorecard"])
+    assert code == 0, err
+    assert out == render_scorecard(load_state(Path("ledger.jsonl")))
+    assert "all-time rate: 0.500 (1/2)" in out
+    assert "forward rate: 1.000 (1/1)" in out
+    assert "brier: 0.1563" in out
+    assert "new: 1.000 (1/1)" in out
+    assert "old: 0.000 (0/1)" in out
+    code, out, err = invoke(["scorecard", "--json"])
+    assert code == 0, err
+    body = json.loads(out)
+    assert body["ok"] is True
+    assert body["scorecard"] == render_scorecard(load_state(Path("ledger.jsonl")))
+
+
 def test_second_grade_is_refused(workspace):
     invoke(["init"])
     _register(

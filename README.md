@@ -190,6 +190,8 @@ A self-verified landing is still LANDED, and it stays labeled SELF-VERIFIED.
 - the Brier score over graded calls, the mean of `(confidence - outcome)^2`, with outcome 1 for right and 0 for wrong
 - the right/graded rate inside each `--class`
 
+`uh scorecard` prints that same scorecard without grading a call. `uh scorecard --json` prints one JSON object and does not read stdin. The `scorecard` field is the same text.
+
 `uh audit` reads the ledger and `ledger.head`. Registration commands refuse incomplete entries when they write them. Audit reports incomplete entries that were hand-edited or imported, CLAIMED claims older than 14 days (`--stale-days` changes the threshold; the age must be strictly greater), calls whose resolution date is before the current UTC date and that are still ungraded, hash-chain breaks, and a head that does not match the file. A mismatch is any of these: the latest line's hash differs from `ledger.head`, the ledger has fewer lines than the head seq, the ledger has more lines than the head seq, or `ledger.head` is missing while the ledger has lines. `uh audit --head HASH` also compares the latest line with a hash copied from somewhere else. The exit code is non-zero when anything is flagged. Audit does not re-read evidence and does not fetch URLs.
 
 `uh head` prints the sha256 stored in `ledger.head` when that file matches the latest line. Copy that hash somewhere else, then check a later copy of the ledger with `uh audit --head`.
@@ -270,7 +272,7 @@ A case study that runs this ledger on a real agent's work is planned. It is not 
 
 ## Outside this version
 
-A web interface, a hosted service, and a dataset runner are outside this version. The commands are `init`, `method-start`, `call`, `claim`, `verify`, `grade`, `audit`, `head`, `render`, and `demo`.
+A web interface, a hosted service, and a dataset runner are outside this version. The commands are `init`, `method-start`, `call`, `claim`, `verify`, `grade`, `scorecard`, `audit`, `head`, `render`, and `demo`.
 
 ## Tests
 
