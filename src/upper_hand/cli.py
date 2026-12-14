@@ -11,6 +11,7 @@ from pathlib import Path
 from upper_hand import DESCRIPTION, __version__
 from upper_hand.audit import DEFAULT_STALE_DAYS, audit_directory
 from upper_hand.ledger import (
+    DriftError,
     UserError,
     file_claim,
     grade_call,
@@ -245,6 +246,24 @@ def cmd_render(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_import(args: argparse.Namespace) -> int:
+    from upper_hand.import_legacy import run_import
+
+    text = run_import(
+        Path.cwd(),
+        Path(args.source),
+        actor=args.actor,
+        dry_run=args.dry_run,
+        accept_missing_evidence=args.accept_missing_evidence,
+        allow_in_repo=args.allow_in_repo,
+        ignore_drift=args.ignore_drift,
+    )
+    print(text)
+    if not args.dry_run and text.startswith("imported "):
+        _refresh(Path.cwd())
+    return 0
+
+
 def cmd_demo(args: argparse.Namespace) -> int:
     from upper_hand.demo import run_demo
 
@@ -418,6 +437,37 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     demo_p.set_defaults(func=cmd_demo)
+
+    import_p = sub.add_parser(
+        "import",
+        help="import a calls-scorecard-v1 JSON file",
+        description=(
+            "Append calls from a calls-scorecard-v1 file. Events are stamped "
+            "with the import time. The recommended actor for a machine import "
+            "is import, because the batch event carries the source provenance. "
+            "Only a strict ISO resolution date is stored as resolves. Refuses "
+            "to run in a git work tree unless --allow-in-repo is passed."
+        ),
+    )
+    import_p.add_argument("source", help="path to the source JSON file")
+    import_p.add_argument("--actor", required=True, help="recommended value: import")
+    import_p.add_argument("--dry-run", action="store_true", help="validate and print the plan without writing")
+    import_p.add_argument(
+        "--accept-missing-evidence",
+        action="store_true",
+        help='grade RIGHT/WRONG rows that have no outcome text as "(no outcome text in source)"',
+    )
+    import_p.add_argument(
+        "--allow-in-repo",
+        action="store_true",
+        help="allow import inside a git work tree",
+    )
+    import_p.add_argument(
+        "--ignore-drift",
+        action="store_true",
+        help="skip records whose stored text changed, instead of stopping",
+    )
+    import_p.set_defaults(func=cmd_import)
     return parser
 
 
@@ -428,6 +478,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "audit" and args.stale_days < 0:
             raise UserError("stale-days must be zero or greater")
         return args.func(args)
+    except DriftError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     except UserError as exc:
         if getattr(args, "json", False):
             body: dict = {"ok": False, "error": str(exc)}
