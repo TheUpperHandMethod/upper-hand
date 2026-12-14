@@ -46,12 +46,8 @@ def format_brier(value: Decimal | None) -> str:
     return format(quantized, "f")
 
 
-def _graded(state: State) -> list[Call]:
-    return [
-        call
-        for call in state.calls.values()
-        if call.grade is not None and call.confidence is not None
-    ]
+def _native_calls(state: State) -> list[Call]:
+    return [call for call in state.calls.values() if not call.imported]
 
 
 def render_scorecard(state: State) -> str:
@@ -69,8 +65,11 @@ def render_scorecard(state: State) -> str:
                 f"  previous: {previous.date.isoformat()} set at "
                 f"{format_ts(previous.ts)} by {previous.actor} ({previous.event_id})"
             )
-    graded = _graded(state)
-    ungraded = [call for call in state.calls.values() if call.grade is None]
+    native = _native_calls(state)
+    graded = [
+        call for call in native if call.grade is not None and call.confidence is not None
+    ]
+    ungraded = [call for call in native if call.grade is None]
     right = sum(1 for call in graded if call.grade and call.grade.verdict == "right")
     lines.append(f"graded: {len(graded)}")
     lines.append(f"ungraded: {len(ungraded)}")
@@ -105,4 +104,52 @@ def render_scorecard(state: State) -> str:
                 1 for call in items if call.grade and call.grade.verdict == "right"
             )
             lines.append(f"  {key}: {format_rate(class_right, len(items))}")
+    imported = [call for call in state.calls.values() if call.imported]
+    if imported:
+        lines.extend(_legacy_block(state, imported))
     return "\n".join(lines) + "\n"
+
+
+def _legacy_block(state: State, imported: list[Call]) -> list[str]:
+    graded = [call for call in imported if call.grade is not None]
+    ungraded = [call for call in imported if call.grade is None]
+    right = sum(1 for call in graded if call.grade and call.grade.verdict == "right")
+    lines = [
+        "imported (legacy):",
+        f"  graded: {len(graded)}",
+        f"  ungraded: {len(ungraded)}",
+        f"  all-time rate: {format_rate(right, len(graded))}",
+    ]
+    if not state.method_starts:
+        lines.append("  forward rate: n/a (method start not set)")
+    else:
+        cutoff = state.method_starts[-1].date
+        window = [
+            call
+            for call in graded
+            if call.source_date is not None and call.source_date > cutoff
+        ]
+        outside = len(graded) - len(window)
+        if not window:
+            lines.append("  forward rate: n/a (0 graded in window)")
+        else:
+            window_right = sum(
+                1 for call in window if call.grade and call.grade.verdict == "right"
+            )
+            lines.append(f"  forward rate: {format_rate(window_right, len(window))}")
+        lines.append(f"    counts calls with source date after {cutoff.isoformat()}")
+        lines.append(f"    graded calls outside the window: {outside}")
+    numeric = [call for call in graded if call.confidence is not None]
+    lines.append(f"  brier: {format_brier(brier_score(numeric))}")
+    lines.append("    over graded calls with a numeric probability")
+    lines.append("  by class:")
+    grouped: dict[str, list[Call]] = {}
+    for call in imported:
+        grouped.setdefault(call.klass if call.klass else "<missing>", []).append(call)
+    for name in sorted(grouped, key=lambda label: (label == "<missing>", label)):
+        items = [call for call in grouped[name] if call.grade is not None]
+        class_right = sum(
+            1 for call in items if call.grade and call.grade.verdict == "right"
+        )
+        lines.append(f"    {name}: {format_rate(class_right, len(items))}")
+    return lines
