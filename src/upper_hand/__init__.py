@@ -1,6 +1,6 @@
 """Ledger for AI agent work."""
 
-__version__ = "0.1.1"
+__version__ = "0.2.0"
 
 DESCRIPTION = (
     "Ledger for AI agent work: records agent forecasts and completion claims "
