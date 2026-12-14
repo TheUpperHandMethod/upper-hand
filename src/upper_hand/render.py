@@ -91,10 +91,20 @@ def render_text(state: State) -> str:
             heading = "registered"
         else:
             heading = f"graded {call.grade.verdict}"
+        if call.imported:
+            heading = f"{heading} (imported)"
         parts.append(f"### {call.id} — {heading}")
         parts.append("")
         parts.append(f"- text: {call.text}")
-        parts.append(f"- class: {call.klass or '(none)'}")
+        if call.imported and call.source_date is not None:
+            parts.append(f"- source date: {call.source_date.isoformat()}")
+        if call.klass:
+            class_label = call.klass
+        elif call.imported:
+            class_label = "<missing>"
+        else:
+            class_label = "(none)"
+        parts.append(f"- class: {class_label}")
         parts.append(f"- actor: {call.actor}")
         confidence = "missing" if call.confidence is None else format(call.confidence, "f")
         parts.append(f"- confidence: {confidence}")
