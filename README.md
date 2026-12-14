@@ -132,7 +132,7 @@ by class:
 
 # 2026-12-08T12:10:00Z
 $ uh head
-11:5c8fcdad8ec058f27fecec4a8507ebe76fcc05405c0dc32fa1b516175db389ab
+11:bbde59126f8dab75d1793f951629154d19d692f16c366efdb983c3dd605f5332
 ```
 
 ## States
@@ -195,6 +195,8 @@ A self-verified landing is still LANDED, and it stays labeled SELF-VERIFIED.
 `uh audit` reads the ledger and `ledger.head`. Registration commands refuse incomplete entries when they write them. Audit reports incomplete entries that were hand-edited or imported, CLAIMED claims older than 14 days (`--stale-days` changes the threshold; the age must be strictly greater), calls whose resolution date is before the current UTC date and that are still ungraded, hash-chain breaks, and a head that does not match the file. A mismatch is any of these: the latest line's hash differs from `ledger.head`, the ledger has fewer lines than the head seq, the ledger has more lines than the head seq, or `ledger.head` is missing while the ledger has lines. `uh audit --head SEQ:HASH` checks that line, and the flag may be repeated. Lines appended after that seq still pass. A ledger shorter than the seq is flagged as rolled back or truncated. A bare 64-character sha256, without a seq, still checks only the latest line and prints a warning to use the seq:hash form. Unknown event types stay out of the derived state and are reported as warnings, with the line number and the type. Warnings alone leave the exit code at 0. `uh audit --strict` makes those warnings exit non-zero. Other flags still exit non-zero either way. Audit does not re-read evidence and does not fetch URLs.
 
 `uh head` prints `seq:sha256` from `ledger.head` when that file matches the latest line. Publish that value again after appends. A later `uh audit --head` catches a rollback past the latest published seq. Anything appended after your last publication is only as safe as the local files.
+
+`uh import SOURCE.json --actor NAME` appends calls from a `calls-scorecard-v1` JSON file. `--actor import` is the recommended actor for a machine import, because the batch event carries the source provenance. The command writes a `ledger.imported` event, then one `call.registered` per new row, and a `call.graded` event when the legacy score is RIGHT or WRONG. Event timestamps are the import time. They are never backdated to the source date. A strict ISO `resolution_date` (`YYYY-MM-DD` and a real calendar day) is stored as `resolves`. An ISO date with extra words, or any other text, stays in `legacy` and does not become `resolves`. Every source field that is not mapped is stored verbatim on the call. Imported calls are labeled in `CALLS.md` and scored in a separate `imported (legacy)` block. That block's forward rate uses `imported.source_date`, not the import timestamp, and it reports every class on its own line, including `<missing>` when a call has no class. Imported calls stay out of the native forward window and the native Brier score. The legacy block is only as trustworthy as the source file. A real ledger does not belong in this repository; fixtures under `tests/fixtures/` are synthetic and their call text begins with `SYNTHETIC`. `uh import` refuses to run inside a git work tree unless `--allow-in-repo` is passed. After a real import it prints the new `seq:sha256` and a reminder to publish that head.
 
 `uh render` regenerates `CALLS.md` from `ledger.jsonl`. Mutating commands refresh that view as well. The markdown file is not the record.
 
@@ -268,11 +270,13 @@ Anyone who can rewrite both the ledger and the sidecar can still forge a consist
 
 Timestamps on ordinary commands come from the system clock. `uh demo` uses a fixed clock so its transcript does not change between runs. That clock is not a command-line switch.
 
+The in-repo guard checks only the filesystem for a .git file or directory (so bare repos and GIT_DIR/GIT_WORK_TREE setups aren't detected), and the CI guard is a backstop rather than a guarantee: it catches calls-scorecard-shaped JSON outside the fixtures, so keep real ledgers outside the repo entirely.
+
 A case study that runs this ledger on a real agent's work is planned. It is not in this release, and this repository does not invent one.
 
 ## Outside this version
 
-A web interface, a hosted service, and a dataset runner are outside this version. The commands are `init`, `method-start`, `call`, `claim`, `verify`, `grade`, `scorecard`, `audit`, `head`, `render`, and `demo`.
+A web interface, a hosted service, and a dataset runner are outside this version. The commands are `init`, `method-start`, `call`, `claim`, `verify`, `grade`, `scorecard`, `audit`, `head`, `import`, `render`, and `demo`.
 
 ## Tests
 
