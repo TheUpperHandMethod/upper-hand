@@ -48,13 +48,75 @@ def collect_flags(state: State, *, now, stale_days: int) -> dict[str, list[str]]
                 + "; ".join(claim.problems)
             )
     incomplete.extend(state.envelope)
+    conflicts = list(state.structural)
+    conflicts.extend(_import_flags(state))
+    legacy = [
+        f"{call.id} ({call.event_id}) " + ", ".join(call.legacy_problems)
+        for call in state.calls.values()
+        if call.imported and call.legacy_problems
+    ]
     return {
         "chain": chain,
         "stale": stale,
         "overdue": overdue,
         "incomplete": incomplete,
-        "conflicts": list(state.structural),
+        "conflicts": conflicts,
+        "legacy": legacy,
     }
+
+
+def _import_flags(state: State) -> list[str]:
+    imports: dict[str, dict] = {}
+    order: list[str] = []
+    for event in state.events:
+        if isinstance(event, dict) and event.get("type") == "ledger.imported":
+            event_id = event.get("id")
+            if isinstance(event_id, str):
+                data = event.get("data") if isinstance(event.get("data"), dict) else {}
+                imports[event_id] = data
+                order.append(event_id)
+    registered: dict[str, int] = {key: 0 for key in imports}
+    graded_right: dict[str, int] = {key: 0 for key in imports}
+    graded_wrong: dict[str, int] = {key: 0 for key in imports}
+    orphans: list[str] = []
+    for event in state.events:
+        if not isinstance(event, dict):
+            continue
+        if event.get("type") not in {"call.registered", "call.graded"}:
+            continue
+        data = event.get("data")
+        if not isinstance(data, dict) or not isinstance(data.get("imported"), dict):
+            continue
+        batch = data["imported"].get("batch")
+        subject = event.get("subject") or event.get("id")
+        if not isinstance(batch, str) or batch not in imports:
+            orphans.append(f"orphan batch {batch} on {subject}")
+            continue
+        if event.get("type") == "call.registered":
+            registered[batch] += 1
+        elif data.get("verdict") == "right":
+            graded_right[batch] += 1
+        elif data.get("verdict") == "wrong":
+            graded_wrong[batch] += 1
+    flags = list(orphans)
+    for batch_id in order:
+        data = imports[batch_id]
+        counts = data.get("counts") if isinstance(data.get("counts"), dict) else {}
+        expected = (
+            counts.get("registered"),
+            counts.get("graded_right"),
+            counts.get("graded_wrong"),
+        )
+        actual = (registered[batch_id], graded_right[batch_id], graded_wrong[batch_id])
+        if expected != actual:
+            flags.append(
+                f"{batch_id} batch count mismatch; "
+                f"recorded registered {expected[0]}, graded right {expected[1]}, "
+                f"graded wrong {expected[2]}; "
+                f"events registered {actual[0]}, graded right {actual[1]}, "
+                f"graded wrong {actual[2]}"
+            )
+    return flags
 
 
 def unknown_warnings(lines: list[str]) -> list[str]:
@@ -80,8 +142,12 @@ def render_audit(
     *,
     head_notes: list[str] | None = None,
     warnings: list[str] | None = None,
+    show_legacy: bool = False,
 ) -> str:
-    count = sum(len(group) for group in flags.values())
+    count = sum(
+        len(flags[key])
+        for key in ("chain", "head", "stale", "overdue", "incomplete", "conflicts")
+    )
     noted = list(warnings or [])
     if count == 0 and not noted:
         summary = "audit: no flags"
@@ -115,6 +181,12 @@ def render_audit(
     lines.extend(f"  {item}" for item in flags["incomplete"])
     if not flags["incomplete"]:
         lines.append("  none")
+    if show_legacy:
+        lines.append("imported (legacy):")
+        if flags.get("legacy"):
+            lines.extend(f"  {item}" for item in flags["legacy"])
+        else:
+            lines.append("  none")
     if flags["conflicts"]:
         lines.append("conflicts:")
         lines.extend(f"  {item}" for item in flags["conflicts"])
@@ -149,8 +221,18 @@ def audit_directory(
     warnings = unknown_warnings(state.lines)
     if bare:
         warnings.append("bare --head has no seq; use seq:hash from uh head")
-    text = render_audit(flags, stale_days, head_notes=notes, warnings=warnings)
-    count = sum(len(group) for group in flags.values())
+    show_legacy = bool(state.imports) or any(call.imported for call in state.calls.values())
+    text = render_audit(
+        flags,
+        stale_days,
+        head_notes=notes,
+        warnings=warnings,
+        show_legacy=show_legacy,
+    )
+    count = sum(
+        len(flags[key])
+        for key in ("chain", "head", "stale", "overdue", "incomplete", "conflicts")
+    )
     code = 1 if count else 0
     if strict and warnings:
         code = 1
