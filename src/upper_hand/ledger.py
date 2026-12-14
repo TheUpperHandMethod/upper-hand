@@ -30,6 +30,7 @@ KNOWN_TYPES = frozenset(
         "claim.filed",
         "claim.verified",
         "call.graded",
+        "ledger.imported",
     }
 )
 
@@ -42,6 +43,10 @@ class UserError(Exception):
     def __init__(self, message: str, *, missing: list[str] | None = None):
         super().__init__(message)
         self.missing = list(missing or [])
+
+
+class DriftError(UserError):
+    """The source changed an imported call in a way that is not a new grade."""
 
 
 def tool_version() -> str:
@@ -353,23 +358,16 @@ def head_summary(directory: Path, lines: list[str]) -> str:
     return f"Head: `{anchor.seq}:{anchor.digest}`."
 
 
-def append_event(
-    path: Path,
-    *,
-    type: str,
-    actor: str,
-    subject: str,
-    data: dict,
-    ts: datetime | None = None,
-) -> dict:
+def append_position(path: Path) -> tuple[int, str]:
+    """Return the next seq and the prev hash, after the chain and head checks."""
+
     if path.exists() and path.stat().st_size > 0:
         lines = read_lines(path)
         problems = chain_problems(lines)
         if problems:
-            detail = "\n".join(problems)
             raise UserError(
                 "ledger hash chain is broken; run uh audit before appending\n"
-                + detail
+                + "\n".join(problems)
             )
         anchor_flags = head_flags(path.parent, lines)
         if anchor_flags:
@@ -384,31 +382,71 @@ def append_event(
             raise UserError(
                 "ledger.jsonl cannot be extended; the last line has no seq"
             ) from exc
-        prev = line_hash(lines[-1])
-    else:
-        seq = 1
-        prev = ""
-    event = {
-        "actor": actor,
-        "data": data,
-        "id": f"evt-{seq:04d}",
-        "prev": prev,
-        "seq": seq,
-        "subject": subject,
-        "ts": format_ts(ts or utcnow()),
-        "type": type,
-        "v": 1,
-    }
-    line = canonical(event)
-    if "\n" in line or "\r" in line:
-        raise UserError("event does not fit on one line")
+        return seq, line_hash(lines[-1])
+    return 1, ""
+
+
+def append_events(
+    path: Path,
+    specs: list[dict],
+    ts: datetime | None = None,
+) -> list[dict]:
+    """Append many events in one write.
+
+    The chain and the head are checked once. Every event gets the same
+    timestamp. The file is extended in a single write and fsync, and
+    ``ledger.head`` is replaced once, for the last new line.
+    """
+
+    if not specs:
+        raise UserError("nothing to append")
+    moment = format_ts(ts or utcnow())
+    seq, prev = append_position(path)
+    built: list[dict] = []
+    new_lines: list[str] = []
+    for spec in specs:
+        event = {
+            "actor": spec["actor"],
+            "data": spec["data"],
+            "id": f"evt-{seq:04d}",
+            "prev": prev,
+            "seq": seq,
+            "subject": spec["subject"],
+            "ts": moment,
+            "type": spec["type"],
+            "v": 1,
+        }
+        line = canonical(event)
+        if "\n" in line or "\r" in line:
+            raise UserError("event does not fit on one line")
+        new_lines.append(line)
+        built.append(event)
+        prev = line_hash(line)
+        seq += 1
     path.parent.mkdir(parents=True, exist_ok=True)
+    payload = "".join(line + "\n" for line in new_lines)
     with path.open("a", encoding="utf-8", newline="\n") as handle:
-        handle.write(line + "\n")
+        handle.write(payload)
         handle.flush()
         os.fsync(handle.fileno())
-    write_head(path.parent, seq, line_hash(line))
-    return event
+    write_head(path.parent, built[-1]["seq"], line_hash(new_lines[-1]))
+    return built
+
+
+def append_event(
+    path: Path,
+    *,
+    type: str,
+    actor: str,
+    subject: str,
+    data: dict,
+    ts: datetime | None = None,
+) -> dict:
+    return append_events(
+        path,
+        [{"type": type, "actor": actor, "subject": subject, "data": data}],
+        ts=ts,
+    )[0]
 
 
 @dataclass
@@ -427,6 +465,8 @@ class Grade:
     actor: str
     ts: datetime
     event_id: str
+    import_batch: str | None = None
+    evidence_missing: bool = False
 
 
 @dataclass
@@ -456,6 +496,13 @@ class Call:
     event_id: str
     problems: list[str]
     grade: Grade | None = None
+    imported: bool = False
+    source_date: date | None = None
+    import_batch: str | None = None
+    import_identity: str | None = None
+    record_sha256: str | None = None
+    registration_sha256: str | None = None
+    legacy_problems: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -489,6 +536,23 @@ class State:
     structural: list[str] = field(default_factory=list)
     envelope: list[str] = field(default_factory=list)
     saw_init: bool = False
+    imports: dict[str, dict] = field(default_factory=dict)
+
+
+def _optional_str(value: object) -> str | None:
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    return None
+
+
+def _honored_batch(state: State, data: dict) -> str | None:
+    imported = data.get("imported")
+    if not isinstance(imported, dict):
+        return None
+    batch = imported.get("batch")
+    if isinstance(batch, str) and batch in state.imports:
+        return batch
+    return None
 
 
 def _next_id(existing: dict[str, object], prefix: str) -> str:
@@ -570,6 +634,9 @@ def _apply(state: State, event: dict) -> None:
             )
         )
         return
+    if type_name == "ledger.imported":
+        state.imports[event_id] = data
+        return
     if type_name == "call.registered":
         _apply_call(state, event, data, actor, moment, event_id)
         return
@@ -644,6 +711,20 @@ def _apply_call(
         premortem_value = str(premortem).strip()
     klass = data.get("class")
     klass_value = None if blank(klass) else str(klass).strip()
+    batch = _honored_batch(state, data)
+    imported_meta = data.get("imported") if isinstance(data.get("imported"), dict) else {}
+    legacy_problems: list[str] = []
+    if batch is not None:
+        legacy_problems = problems
+        problems = []
+    source_date = None
+    if batch is not None:
+        raw_day = imported_meta.get("source_date")
+        if isinstance(raw_day, str):
+            try:
+                source_date = parse_day(raw_day)
+            except UserError:
+                source_date = None
     state.calls[subject] = Call(
         id=subject,
         text=text_value,
@@ -657,6 +738,15 @@ def _apply_call(
         ts=moment,
         event_id=event_id,
         problems=problems,
+        imported=batch is not None,
+        source_date=source_date,
+        import_batch=batch,
+        import_identity=_optional_str(imported_meta.get("identity")) if batch else None,
+        record_sha256=_optional_str(imported_meta.get("record_sha256")) if batch else None,
+        registration_sha256=_optional_str(imported_meta.get("registration_sha256"))
+        if batch
+        else None,
+        legacy_problems=legacy_problems,
     )
 
 
@@ -757,13 +847,24 @@ def _apply_grade(
         evidence_value = ""
     else:
         evidence_value = str(evidence).strip()
+    batch = _honored_batch(state, data)
+    imported_meta = data.get("imported") if isinstance(data.get("imported"), dict) else {}
     call.grade = Grade(
         verdict=verdict,
         evidence=evidence_value,
         actor=actor,
         ts=moment,
         event_id=event_id,
+        import_batch=batch,
+        evidence_missing=bool(imported_meta.get("evidence_missing")) if batch else False,
     )
+    if batch is not None and call.imported:
+        updated = _optional_str(imported_meta.get("record_sha256"))
+        if updated:
+            call.record_sha256 = updated
+        updated_registration = _optional_str(imported_meta.get("registration_sha256"))
+        if updated_registration:
+            call.registration_sha256 = updated_registration
 
 
 def _apply_verification(
