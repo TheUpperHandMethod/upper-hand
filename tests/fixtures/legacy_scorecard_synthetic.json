@@ -1,0 +1,168 @@
+{
+  "ledger_created": "2026-06-01",
+  "last_scorecard_run": "2026-12-01",
+  "entries": [
+    {
+      "date": "2026-07-01",
+      "call": "SYNTHETIC the east drawer import reports zero conflicts.",
+      "verdict": "the log will be clean",
+      "score": "RIGHT",
+      "call_class": "wire",
+      "probability": 0.62,
+      "falsifier": "the log lists a conflict",
+      "resolution_date": "2026-07-20",
+      "counter_read": "a skipped slip never reaches the log",
+      "strongest_counter_read": "the summary line can say clean while titles were dropped",
+      "pre_mortem": "the checker samples only the easy cards",
+      "outcome": "the import log says conflicts: 0",
+      "source_tier": "workshop-note",
+      "rule_change": false,
+      "reference_class": "drawer-imports",
+      "base_rate": "about half",
+      "base_rate_at_registration": 0.5,
+      "registration_status": "complete",
+      "id": "synthetic-1"
+    },
+    {
+      "date": "2026-07-02",
+      "call": "SYNTHETIC the afternoon shift finishes under two hours.",
+      "verdict": "the clock will stay short",
+      "score": "WRONG",
+      "call_class": "forward",
+      "confidence": "medium",
+      "falsifier": "the run takes two hours or longer",
+      "resolution_date": "2026-08-01 after the review",
+      "counter_read": "a small batch can still finish early",
+      "pre_mortem": "the clock starts after the scan",
+      "outcome": "the run took four hours"
+    },
+    {
+      "date": "2026-05-20",
+      "call": "SYNTHETIC the spring survey transcribes every slip.",
+      "verdict": "the drawers will be finished",
+      "score": "TOO EARLY",
+      "call_class": "book",
+      "probability": 0.4,
+      "resolution_date": "next spring",
+      "falsifier": "a drawer remains unread"
+    },
+    {
+      "date": "2026-07-08",
+      "call": "SYNTHETIC the heading list is applied to every card.",
+      "verdict": "the headings will match",
+      "score": "GRADED",
+      "call_class": "wire"
+    },
+    {
+      "date": "2026-07-09",
+      "call": "SYNTHETIC the duplicate pass finds zero repeated cards.",
+      "verdict": "the pass will be empty",
+      "score": null,
+      "call_class": "forward",
+      "probability": 0.55,
+      "resolution_date": "2099-06-01",
+      "falsifier": "the pass lists a repeated card",
+      "counter_read": "near copies are kept as distinct",
+      "pre_mortem": "the pass compares titles only"
+    },
+    {
+      "date": "2026-04-02",
+      "call": "SYNTHETIC the april pilot labels the east wall.",
+      "verdict": "the map will be pinned",
+      "score": "RIGHT",
+      "call_class": "book",
+      "probability": 0.81,
+      "resolution_date": "2026-04-20",
+      "falsifier": "the east wall has no map",
+      "strongest_counter_read": "the map is drafted and left in a folder",
+      "pre_mortem": "the map covers the wrong wall",
+      "outcome": "the east-wall map was pinned"
+    },
+    {
+      "date": "2026-07-11",
+      "call": "SYNTHETIC the notice is on the board.",
+      "verdict": "someone posts it",
+      "score": "WRONG",
+      "call_class": "wire",
+      "probability": 0.33,
+      "resolution_date": "2099-01-01",
+      "falsifier": "the board is empty on the resolution date"
+    },
+    {
+      "date": "2026-06-02",
+      "call": "SYNTHETIC the shelf count holds.",
+      "verdict": "the count will match",
+      "score": "TOO EARLY",
+      "call_class": "forward",
+      "probability": 0.48,
+      "resolution_date": "2099-03-01"
+    },
+    {
+      "date": "2026-08-02",
+      "call": "SYNTHETIC the shelf count holds.",
+      "verdict": "the later count will match",
+      "score": "RIGHT",
+      "call_class": "book",
+      "probability": 0.66,
+      "resolution_date": "2026-08-20",
+      "outcome": "the later count matched",
+      "falsifier": "the later count disagrees",
+      "counter_read": "a holiday closure moves the date",
+      "pre_mortem": "empty drawers are included"
+    },
+    {
+      "date": "2026-09-01",
+      "call": "SYNTHETIC the september labels are printed.",
+      "verdict": "the labels exist",
+      "score": "GRADED",
+      "call_class": "book"
+    },
+    {
+      "date": "2026-06-20",
+      "call": "SYNTHETIC the june open hours run five afternoons.",
+      "verdict": "the calendar holds",
+      "score": null,
+      "call_class": "forward",
+      "resolution_date": "when the drawers are labeled"
+    },
+    {
+      "date": "2026-08-15",
+      "call": "SYNTHETIC the volunteer session happens in august.",
+      "verdict": "the session is held",
+      "score": "WRONG",
+      "call_class": "book",
+      "confidence": "low",
+      "probability": 0.25,
+      "resolution_date": "2026-08-30",
+      "outcome": "the session was dropped",
+      "falsifier": "no session is held by the resolution date",
+      "pre_mortem": "the session is announced and then dropped",
+      "brier": 0.56,
+      "outcome_binary": 0,
+      "brier_base_rate": "0.5"
+    },
+    {
+      "date": "2026-08-20",
+      "call": "SYNTHETIC the terminal list is swapped.",
+      "verdict": "the display changes",
+      "score": "RIGHT",
+      "call_class": "wire",
+      "probability": 0.9,
+      "outcome": "the terminal showed the new list",
+      "strongest_counter_read": "the terminals stay on the old list",
+      "falsifier": "a terminal still shows the old list",
+      "pre_mortem": "the index is built but the job is never scheduled"
+    }
+  ],
+  "calls": [
+    {
+      "date": "2026-08-21",
+      "call": "SYNTHETIC the calls list records the closure notice.",
+      "verdict": "the notice is real",
+      "score": "GRADED",
+      "call_class": "forward",
+      "registration_note": "synthetic row from the legacy calls list",
+      "late_registered": false
+    }
+  ]
+}
